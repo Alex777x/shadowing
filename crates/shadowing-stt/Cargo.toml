@@ -1,0 +1,23 @@
+[package]
+name = "shadowing-stt"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+shadowing-core.workspace = true
+shadowing-dsp.workspace = true
+futures.workspace = true
+reqwest.workspace = true
+ring.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+whisper-rs = { version = "0.16", features = ["metal"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+whisper-rs = "0.16"

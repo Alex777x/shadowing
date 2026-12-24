@@ -1,0 +1,77 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/shadowing-core",
+    "crates/shadowing-dsp",
+    "crates/shadowing-media",
+    "crates/shadowing-audio",
+    "crates/shadowing-stt",
+    "crates/shadowing-dict",
+    "crates/shadowing-ai",
+    "crates/shadowing-srs",
+    "crates/shadowing-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+description = "Local-first desktop speech shadowing studio with Whisper STT, pitch & rhythm DSP analysis, and SQLite persistence"
+repository = "https://github.com/Alex777x/shadowing"
+readme = "README.md"
+keywords = ["shadowing", "language-learning", "speech", "whisper", "audio"]
+categories = ["multimedia::audio", "gui"]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+redundant_clone = "warn"
+needless_collect = "warn"
+
+[workspace.dependencies]
+shadowing-core = { path = "crates/shadowing-core" }
+shadowing-dsp = { path = "crates/shadowing-dsp" }
+shadowing-media = { path = "crates/shadowing-media" }
+shadowing-audio = { path = "crates/shadowing-audio" }
+shadowing-stt = { path = "crates/shadowing-stt" }
+shadowing-dict = { path = "crates/shadowing-dict" }
+
+chrono = { version = "0.4", features = ["serde"] }
+cpal = "0.18"
+directories = "6"
+fsrs = "7"
+futures = "0.3"
+hound = "3.5"
+iced = { version = "0.14", features = ["tokio", "canvas", "image", "advanced"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"] }
+rfd = "0.15"
+ring = "0.17"
+rusqlite = { version = "0.34", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "fs", "io-util", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[profile.dev.package.shadowing-dsp]
+opt-level = 2
+
+[profile.dev.package.shadowing-audio]
+opt-level = 2
+
+[profile.dev.package.hound]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

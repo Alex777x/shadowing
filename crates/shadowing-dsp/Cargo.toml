@@ -1,0 +1,13 @@
+[package]
+name = "shadowing-dsp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hound.workspace = true
+serde.workspace = true
+thiserror.workspace = true
