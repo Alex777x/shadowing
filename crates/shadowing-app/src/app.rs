@@ -1,6 +1,7 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
 use iced::keyboard::{self, Event as KeyEvent, Key, key::Named};
@@ -36,6 +37,13 @@ use crate::coaching::MetricKind;
 use crate::demo::create_demo_media;
 use crate::jobs::{ImportedMedia, import_local_job, import_youtube_job};
 use crate::style::{panel_style, pill_style, tab_button};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActiveJobKind {
+    YoutubeImport,
+    LocalImport,
+    WhisperTranscribe,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -191,6 +199,8 @@ pub struct ShadowingApp {
     pub(crate) youtube_url: String,
     pub(crate) yt_quality: YoutubeQuality,
     pub(crate) busy: bool,
+    pub(crate) active_job_kind: Option<ActiveJobKind>,
+    pub(crate) job_stage: Arc<AtomicU8>,
 
     // Library
     pub(crate) media_items: Vec<(MediaItem, usize)>,
@@ -219,6 +229,8 @@ pub struct ShadowingApp {
     pub(crate) recorder: MicRecorder,
     pub(crate) record_start_mode: RecordStartMode,
     pub(crate) recording_phase: RecordingPhase,
+    pub(crate) mic_wave_history: VecDeque<f32>,
+    pub(crate) new_best_flash: Option<(i64, Instant)>,
     pub(crate) video_decoder: Option<WindowedVideoDecoder>,
     pub(crate) current_frame: Option<image::Handle>,
     pub(crate) last_rendered_frame_ts: Option<u64>,
@@ -352,6 +364,8 @@ impl ShadowingApp {
             youtube_url: String::new(),
             yt_quality,
             busy: false,
+            active_job_kind: None,
+            job_stage: Arc::new(AtomicU8::new(0)),
             media_items: Vec::new(),
             library_thumbs: HashMap::new(),
             active_media: None,
@@ -374,6 +388,8 @@ impl ShadowingApp {
             recorder,
             record_start_mode,
             recording_phase: RecordingPhase::Idle,
+            mic_wave_history: VecDeque::from(vec![0.0_f32; 32]),
+            new_best_flash: None,
             video_decoder: None,
             current_frame: None,
             last_rendered_frame_ts: None,
@@ -451,6 +467,8 @@ impl ShadowingApp {
             || self.loading_media.is_some()
             || self.deck_loading
             || self.downloading_model.is_some()
+            || self.new_best_flash.is_some()
+            || self.mic_wave_history.iter().any(|&v| v > 0.01)
             || (self.active_tab == Tab::Studio && self.needs_video_frame)
         {
             subs.push(time::every(Duration::from_millis(33)).map(|_| Message::Tick));
@@ -493,11 +511,14 @@ impl ShadowingApp {
                     return Task::none();
                 }
                 self.busy = true;
+                self.active_job_kind = Some(ActiveJobKind::YoutubeImport);
+                self.job_stage.store(0, Ordering::Relaxed);
                 self.status_line = s.status_downloading_yt.to_string();
                 let paths = self.paths.clone();
                 let quality = self.yt_quality;
+                let stage = Arc::clone(&self.job_stage);
                 Task::perform(
-                    async move { import_youtube_job(paths, url, quality).await },
+                    async move { import_youtube_job(paths, url, quality, stage).await },
                     Message::MediaImported,
                 )
             }
@@ -524,16 +545,20 @@ impl ShadowingApp {
                     return Task::none();
                 }
                 self.busy = true;
+                self.active_job_kind = Some(ActiveJobKind::LocalImport);
+                self.job_stage.store(0, Ordering::Relaxed);
                 self.status_line = s.status_importing_local.to_string();
                 let paths = self.paths.clone();
+                let stage = Arc::clone(&self.job_stage);
                 Task::perform(
-                    async move { import_local_job(paths, file_path).await },
+                    async move { import_local_job(paths, file_path, stage).await },
                     Message::MediaImported,
                 )
             }
             Message::LocalFilePicked(None) => Task::none(),
             Message::MediaImported(Ok(imported)) => {
                 self.busy = false;
+                self.active_job_kind = None;
                 self.youtube_url.clear();
                 let media_id = imported.item.id.clone();
                 let title = imported.item.title.clone();
@@ -560,6 +585,7 @@ impl ShadowingApp {
             }
             Message::MediaImported(Err(err)) => {
                 self.busy = false;
+                self.active_job_kind = None;
                 self.status_line = err;
                 Task::none()
             }
@@ -602,6 +628,15 @@ impl ShadowingApp {
                 report,
             } => {
                 // Always persist the take into SQLite even if the user switched phrases mid-analysis.
+                let prev_best = self
+                    .segment_take_summaries
+                    .get(&segment_id)
+                    .map(|&(_, b)| b)
+                    .unwrap_or(0.0);
+                let combined = (report.intonation_score + report.rhythm_score) * 0.5;
+                if combined >= 80.0 && combined > prev_best + 0.5 {
+                    self.new_best_flash = Some((segment_id, Instant::now()));
+                }
                 let created_at = now_rfc3339();
                 let insert_res = self.db.insert_take(&NewTake {
                     segment_id,
@@ -795,14 +830,18 @@ impl ShadowingApp {
                     return Task::none();
                 };
                 self.busy = true;
+                self.active_job_kind = Some(ActiveJobKind::WhisperTranscribe);
+                self.job_stage.store(0, Ordering::Relaxed);
                 self.status_line = s.status_transcribing.to_string();
                 let media_id = media.id;
                 let lang = Some(media.language);
+                let stage = Arc::clone(&self.job_stage);
                 Task::perform(
                     async move {
                         let res = transcribe_wav_16k(&layout.audio_16k, &model_path, lang)
                             .await
                             .map_err(|e| e.to_string());
+                        stage.store(1, Ordering::Relaxed);
                         (media_id, res)
                     },
                     |(id, res)| Message::TranscriptionFinished(id, res),
@@ -810,6 +849,7 @@ impl ShadowingApp {
             }
             Message::TranscriptionFinished(media_id, Ok(segs)) => {
                 self.busy = false;
+                self.active_job_kind = None;
                 let count = segs.len();
                 if let Err(e) = self.db.replace_segments(&media_id, &segs) {
                     self.status_line = format!("Failed to store segments: {e}");
@@ -824,6 +864,7 @@ impl ShadowingApp {
             }
             Message::TranscriptionFinished(_, Err(err)) => {
                 self.busy = false;
+                self.active_job_kind = None;
                 self.status_line = format!("Whisper error: {err}");
                 Task::none()
             }
@@ -1105,8 +1146,31 @@ impl ShadowingApp {
                     || self.loading_media.is_some()
                     || self.deck_loading
                     || self.downloading_model.is_some()
+                    || matches!(self.recording_phase, RecordingPhase::CountIn { .. })
                 {
                     self.spinner_phase = (self.spinner_phase + 0.032) % 1.0;
+                }
+                if let Some((_, flashed_at)) = self.new_best_flash
+                    && flashed_at.elapsed() >= Duration::from_millis(2_800)
+                {
+                    self.new_best_flash = None;
+                }
+                if matches!(
+                    self.recording_phase,
+                    RecordingPhase::WaitingForVoice { .. } | RecordingPhase::Active { .. }
+                ) {
+                    let level = (self.clock.mic_rms() * 4.5).clamp(0.0, 1.0);
+                    if self.mic_wave_history.len() >= 32 {
+                        let _ = self.mic_wave_history.pop_front();
+                    }
+                    self.mic_wave_history.push_back(level);
+                } else {
+                    for sample in &mut self.mic_wave_history {
+                        *sample *= 0.80;
+                        if *sample < 0.01 {
+                            *sample = 0.0;
+                        }
+                    }
                 }
                 let pos_ms = self.clock.position_ms();
                 if let Some(decoder) = &mut self.video_decoder

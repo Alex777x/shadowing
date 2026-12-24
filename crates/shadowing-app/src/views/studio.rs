@@ -1,20 +1,24 @@
+use std::sync::atomic::Ordering;
+
 use iced::widget::{
-    button, canvas, column, container, image, progress_bar, row, scrollable, space, text,
-    text_input, tooltip,
+    button, canvas, column, container, image, row, scrollable, space, text, text_input, tooltip,
 };
 use iced::{Alignment, Border, Color, Element, Length};
 use shadowing_dict::TARGET_LANGUAGES;
 use shadowing_dsp::{PitchDirection, StressLevel};
 
 use crate::app::{
-    BlindMode, ListenMode, Message, PracticeMode, RecordStartMode, RecordingPhase, ShadowingApp,
+    ActiveJobKind, BlindMode, ListenMode, Message, PracticeMode, RecordStartMode, RecordingPhase,
+    ShadowingApp,
 };
-use crate::canvas_deck::{ComparisonDeckCanvas, DeckViewMode};
+use crate::canvas_deck::{
+    ComparisonDeckCanvas, DeckViewMode, LiveMicWaveCanvas, MasteryBarCanvas, MicWaveMode,
+};
 use crate::coaching::{MetricKind, build_metric_feedback};
 use crate::style::{
-    colored_score_badge, danger_btn_style, format_duration_short, format_ms, ghost_btn_style,
-    loading_bar, pace_color, panel_style, primary_btn_style, score_color, segment_row_style,
-    selectable_btn,
+    colored_score_badge, danger_btn_style, estimate_phrase_wpm, format_duration_short, format_ms,
+    ghost_btn_style, loading_bar, pace_color, panel_style, primary_btn_style, score_color,
+    segment_row_style, selectable_btn, step_progress_card,
 };
 
 impl ShadowingApp {
@@ -200,9 +204,24 @@ impl ShadowingApp {
             let lbl = format!("{spd:.2}x");
             selectable_btn(lbl, active, Message::SetSpeed(spd))
         });
+        let wpm_badge: Option<Element<'_, Message>> = active_seg.and_then(|seg| {
+            let words = seg.text.split_whitespace().count();
+            let dur = seg.end_ms.saturating_sub(seg.start_ms);
+            estimate_phrase_wpm(words, dur, self.speed_rate).map(|wpm| {
+                text(format!("~{wpm} WPM"))
+                    .size(11)
+                    .color(Color::from_rgb8(125, 211, 252))
+                    .into()
+            })
+        });
+        let mut speed_row = row![text(s.lbl_speed).size(12), row(speed_buttons).spacing(4)]
+            .spacing(6)
+            .align_y(Alignment::Center);
+        if let Some(badge) = wpm_badge {
+            speed_row = speed_row.push(badge);
+        }
         let speed_and_mode = row![
-            text(s.lbl_speed).size(12),
-            row(speed_buttons).spacing(4),
+            speed_row,
             space::horizontal(),
             selectable_btn(
                 s.mode_phrase.to_string(),
@@ -288,9 +307,21 @@ impl ShadowingApp {
         } else {
             format!("{} ({mic_hint})", s.lbl_mic_level)
         };
+        let mic_mode = match self.recording_phase {
+            RecordingPhase::CountIn { .. } => MicWaveMode::CountIn,
+            RecordingPhase::WaitingForVoice { .. } => MicWaveMode::WaitingForVoice,
+            RecordingPhase::Active { .. } => MicWaveMode::Active,
+            RecordingPhase::Idle => MicWaveMode::Idle,
+        };
         let mic_row = row![
             text(mic_label).size(12).color(mic_color),
-            progress_bar(0.0..=1.0, mic_level).length(Length::Fill),
+            canvas(LiveMicWaveCanvas {
+                samples: &self.mic_wave_history,
+                mode: mic_mode,
+                phase: self.spinner_phase,
+            })
+            .width(Length::Fill)
+            .height(Length::Fixed(24.0)),
         ]
         .spacing(10)
         .align_y(Alignment::Center);
@@ -350,6 +381,57 @@ impl ShadowingApp {
         ]
         .spacing(6)
         .align_y(Alignment::Center);
+
+        let mastery_row: Option<Element<'_, Message>> = if !self.segments.is_empty() {
+            let total = self.segments.len();
+            let practiced = self.segment_take_summaries.len().min(total);
+            let mastered = self
+                .segment_take_summaries
+                .values()
+                .filter(|&&(_, best)| best >= 80.0)
+                .count()
+                .min(total);
+            let celebrating = self.new_best_flash.is_some();
+            let mut mrow = row![
+                canvas(MasteryBarCanvas {
+                    practiced_ratio: practiced as f32 / total as f32,
+                    mastered_ratio: mastered as f32 / total as f32,
+                    celebrating,
+                })
+                .width(Length::Fill)
+                .height(Length::Fixed(6.0)),
+                text(format!(
+                    "{}: {mastered}/{total} ({practiced} {})",
+                    s.lbl_mastery_progress, s.lbl_takes_short
+                ))
+                .size(11)
+                .color(Color::from_rgb8(148, 163, 184)),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center);
+            if celebrating {
+                mrow = mrow.push(
+                    container(
+                        text(s.lbl_new_best)
+                            .size(11)
+                            .color(Color::from_rgb8(110, 231, 183)),
+                    )
+                    .padding([2, 7])
+                    .style(|_theme| container::Style {
+                        background: Some(Color::from_rgba8(16, 185, 129, 0.22).into()),
+                        border: Border {
+                            radius: 8.0.into(),
+                            width: 1.0,
+                            color: Color::from_rgb8(52, 211, 153),
+                        },
+                        ..container::Style::default()
+                    }),
+                );
+            }
+            Some(mrow.into())
+        } else {
+            None
+        };
 
         let query_norm = self.subtitle_query.trim().to_lowercase();
         let subtitles_body: Element<'_, Message> = if self.segments.is_empty() {
@@ -476,6 +558,17 @@ impl ShadowingApp {
         };
 
         let mut right_col = column![subtitle_header].spacing(8);
+        if let Some(mrow) = mastery_row {
+            right_col = right_col.push(mrow);
+        }
+        if self.busy && self.active_job_kind == Some(ActiveJobKind::WhisperTranscribe) {
+            let stage = usize::from(self.job_stage.load(Ordering::Relaxed));
+            right_col = right_col.push(step_progress_card(
+                &[s.step_whisper_run, s.step_save_phrases],
+                stage,
+                self.spinner_phase,
+            ));
+        }
         if self.subtitle_search_open {
             right_col = right_col.push(
                 row![

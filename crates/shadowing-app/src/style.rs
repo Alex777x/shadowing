@@ -344,9 +344,74 @@ pub fn loading_bar(phase: f32, accent: Color) -> Element<'static, Message> {
         .into()
 }
 
+/// Estimate actual spoken words-per-minute for a phrase scaled by `speed_rate`.
+pub fn estimate_phrase_wpm(word_count: usize, duration_ms: u64, speed_rate: f32) -> Option<u32> {
+    if word_count == 0 || duration_ms < 250 {
+        return None;
+    }
+    let effective_minutes = (duration_ms as f64 / 60_000.0) / f64::from(speed_rate.clamp(0.5, 2.0));
+    if effective_minutes <= 0.0 {
+        return None;
+    }
+    Some(
+        (word_count as f64 / effective_minutes)
+            .round()
+            .clamp(20.0, 400.0) as u32,
+    )
+}
+
+/// Compact step-by-step progress card for imports and Whisper transcription.
+pub fn step_progress_card<'a>(
+    steps: &[&'a str],
+    active_step: usize,
+    phase: f32,
+) -> Element<'a, Message> {
+    use iced::widget::{column, row};
+
+    let mut items: Vec<Element<'a, Message>> = Vec::with_capacity(steps.len() * 2);
+    for (idx, &label) in steps.iter().enumerate() {
+        if idx > 0 {
+            items.push(
+                text("→")
+                    .size(11)
+                    .color(Color::from_rgb8(100, 116, 139))
+                    .into(),
+            );
+        }
+        let (glyph, col) = if idx < active_step {
+            ("✓", Color::from_rgb8(52, 211, 153))
+        } else if idx == active_step {
+            ("●", Color::from_rgb8(56, 189, 248))
+        } else {
+            ("○", Color::from_rgb8(100, 116, 139))
+        };
+        items.push(text(format!("{glyph} {label}")).size(12).color(col).into());
+    }
+
+    container(
+        column![
+            row(items).spacing(8).align_y(Alignment::Center),
+            loading_bar(phase, Color::from_rgb8(56, 189, 248)),
+        ]
+        .spacing(6),
+    )
+    .padding([9, 12])
+    .width(Length::Fill)
+    .style(panel_style(Color::from_rgb8(22, 28, 40)))
+    .into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn estimates_phrase_wpm_with_speed_scaling() {
+        assert_eq!(estimate_phrase_wpm(0, 3_000, 1.0), None);
+        assert_eq!(estimate_phrase_wpm(4, 150, 1.0), None);
+        assert_eq!(estimate_phrase_wpm(10, 3_000, 1.0), Some(200));
+        assert_eq!(estimate_phrase_wpm(10, 3_000, 0.75), Some(150));
+    }
 
     #[test]
     fn formats_human_durations_unambiguously() {

@@ -1,3 +1,5 @@
+use std::collections::VecDeque;
+
 use iced::mouse;
 use iced::widget::canvas::{self, Action, Event, Frame, Geometry, Path, Stroke, Text};
 use iced::{Color, Point, Rectangle, Renderer, Size, Theme};
@@ -621,4 +623,167 @@ fn stroke_polyline(frame: &mut Frame, points: &[Point], color: Color, width: f32
         }
     });
     frame.stroke(&path, Stroke::default().with_color(color).with_width(width));
+}
+
+/// Visual state of the live microphone waveform bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MicWaveMode {
+    Idle,
+    CountIn,
+    WaitingForVoice,
+    Active,
+}
+
+/// Compact scrolling live microphone waveform inspired by voice-coaching UIs.
+#[derive(Debug)]
+pub struct LiveMicWaveCanvas<'a> {
+    pub samples: &'a VecDeque<f32>,
+    pub mode: MicWaveMode,
+    pub phase: f32,
+}
+
+impl canvas::Program<Message> for LiveMicWaveCanvas<'_> {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        renderer: &Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        let w = bounds.width;
+        let h = bounds.height;
+        let mid_y = h * 0.5;
+
+        let border_color = match self.mode {
+            MicWaveMode::Active => Color::from_rgba8(239, 68, 68, 0.50),
+            MicWaveMode::WaitingForVoice => Color::from_rgba8(52, 211, 153, 0.45),
+            MicWaveMode::CountIn => Color::from_rgba8(245, 158, 11, 0.45),
+            MicWaveMode::Idle => Color::from_rgba8(51, 65, 85, 0.65),
+        };
+        let bg = Path::rounded_rectangle(Point::ORIGIN, Size::new(w, h), 6.0.into());
+        frame.fill(&bg, Color::from_rgb8(17, 22, 32));
+        frame.stroke(
+            &bg,
+            Stroke::default().with_color(border_color).with_width(1.0),
+        );
+
+        let bar_count = self.samples.len().max(1);
+        let pad_x = 8.0_f32;
+        let inner_w = (w - pad_x * 2.0).max(16.0);
+        let step = inner_w / bar_count as f32;
+        let bar_w = (step * 0.58).clamp(2.0, 5.0);
+        let max_h = (h - 6.0).max(4.0);
+
+        for (i, &raw) in self.samples.iter().enumerate() {
+            let amp = if raw.is_finite() {
+                raw.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let (bar_h, color) = match self.mode {
+                MicWaveMode::Idle => {
+                    let h_val = (2.5 + amp * max_h).min(max_h);
+                    (h_val, Color::from_rgba8(100, 116, 139, 0.45))
+                }
+                MicWaveMode::CountIn => {
+                    let wave = ((self.phase * std::f32::consts::TAU * 2.0) - i as f32 * 0.25)
+                        .sin()
+                        .abs();
+                    let h_val = 3.0 + wave * (max_h * 0.52);
+                    (h_val, Color::from_rgba8(251, 191, 36, 0.72))
+                }
+                MicWaveMode::WaitingForVoice => {
+                    let h_val = (3.0 + amp * max_h).min(max_h);
+                    let col = if amp >= 0.14 {
+                        Color::from_rgb8(52, 211, 153)
+                    } else {
+                        Color::from_rgba8(251, 191, 36, 0.65)
+                    };
+                    (h_val, col)
+                }
+                MicWaveMode::Active => {
+                    let h_val = (3.0 + amp * max_h).min(max_h);
+                    let col = if amp > 0.85 {
+                        Color::from_rgb8(248, 113, 113)
+                    } else if amp < 0.08 {
+                        Color::from_rgba8(245, 158, 11, 0.65)
+                    } else {
+                        Color::from_rgb8(52, 211, 153)
+                    };
+                    (h_val, col)
+                }
+            };
+            let x = pad_x + i as f32 * step + (step - bar_w) * 0.5;
+            let bar = Path::rounded_rectangle(
+                Point::new(x, mid_y - bar_h * 0.5),
+                Size::new(bar_w, bar_h),
+                (bar_w * 0.5).into(),
+            );
+            frame.fill(&bar, color);
+        }
+
+        vec![frame.into_geometry()]
+    }
+}
+
+/// Sleek horizontal mastery bar showing practiced and >=80% mastered phrase ratios.
+#[derive(Debug, Clone, Copy)]
+pub struct MasteryBarCanvas {
+    pub practiced_ratio: f32,
+    pub mastered_ratio: f32,
+    pub celebrating: bool,
+}
+
+impl canvas::Program<Message> for MasteryBarCanvas {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        renderer: &Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        let w = bounds.width;
+        let h = bounds.height;
+        let radius = (h * 0.5).into();
+
+        let track = Path::rounded_rectangle(Point::ORIGIN, Size::new(w, h), radius);
+        frame.fill(&track, Color::from_rgb8(30, 38, 54));
+
+        let practiced = if self.practiced_ratio.is_finite() {
+            self.practiced_ratio.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        if practiced > 0.0 {
+            let pw = (w * practiced).max(h);
+            let p_path = Path::rounded_rectangle(Point::ORIGIN, Size::new(pw.min(w), h), radius);
+            frame.fill(&p_path, Color::from_rgba8(56, 189, 248, 0.55));
+        }
+
+        let mastered = if self.mastered_ratio.is_finite() {
+            self.mastered_ratio.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        if mastered > 0.0 {
+            let mw = (w * mastered).max(h);
+            let m_path = Path::rounded_rectangle(Point::ORIGIN, Size::new(mw.min(w), h), radius);
+            let col = if self.celebrating {
+                Color::from_rgb8(110, 231, 183)
+            } else {
+                Color::from_rgb8(52, 211, 153)
+            };
+            frame.fill(&m_path, col);
+        }
+
+        vec![frame.into_geometry()]
+    }
 }

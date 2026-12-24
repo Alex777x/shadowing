@@ -1,12 +1,14 @@
+use std::sync::atomic::Ordering;
+
 use iced::widget::{button, column, container, image, row, scrollable, text, text_input};
 use iced::{Alignment, Border, Color, ContentFit, Element, Length};
 use shadowing_core::SourceType;
 use shadowing_media::YoutubeQuality;
 
-use crate::app::{Message, ShadowingApp};
+use crate::app::{ActiveJobKind, Message, ShadowingApp};
 use crate::style::{
     danger_btn_style, format_human_duration, ghost_btn_style, loading_bar, panel_style,
-    primary_btn_style, selectable_btn,
+    primary_btn_style, selectable_btn, step_progress_card,
 };
 
 impl ShadowingApp {
@@ -167,8 +169,19 @@ impl ShadowingApp {
 
         let mut content = column![import_bar, quality_row].spacing(12);
         if self.busy {
-            content = content.push(
-                container(
+            let stage = usize::from(self.job_stage.load(Ordering::Relaxed));
+            let stepper: Element<'_, Message> = match self.active_job_kind {
+                Some(ActiveJobKind::YoutubeImport) => step_progress_card(
+                    &[s.step_yt_download, s.step_audio_norm, s.step_subtitles],
+                    stage,
+                    self.spinner_phase,
+                ),
+                Some(ActiveJobKind::LocalImport) => step_progress_card(
+                    &[s.step_audio_norm, s.step_preview],
+                    stage,
+                    self.spinner_phase,
+                ),
+                _ => container(
                     column![
                         text(if self.status_line.is_empty() {
                             s.lbl_working
@@ -183,8 +196,10 @@ impl ShadowingApp {
                 )
                 .padding([10, 14])
                 .width(Length::Fill)
-                .style(panel_style(Color::from_rgb8(28, 33, 45))),
-            );
+                .style(panel_style(Color::from_rgb8(28, 33, 45)))
+                .into(),
+            };
+            content = content.push(stepper);
         }
         content.push(list_content).into()
     }
