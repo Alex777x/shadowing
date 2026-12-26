@@ -18,7 +18,7 @@ pub struct MetricFeedback {
     pub tip: String,
 }
 
-/// Build personalized RU/EN coaching feedback for a recorded take's metric.
+/// Build personalized RU/EN/ES coaching feedback for a recorded take's metric.
 pub fn build_metric_feedback(
     kind: MetricKind,
     take: &Take,
@@ -63,43 +63,43 @@ fn intonation_feedback(
     let monotone = is_monotone_take(comparison);
     match lang {
         UiLanguage::Ru => {
-            let what_it_is = "Сравнение мелодики речи (подъёмов и спадов тона) в полутонах относительно средней высоты голоса — мужской и женский голоса сравниваются честно. Зелёный: ≥80%, оранжевый: 60–79%, красный: <60%."
+            let what_it_is = "Сравнение мелодики речи (подъёмов и спадов тона) в полутонах относительно средней высоты голоса — мужской и женский голоса сравниваются честно. Зелёный: ≥80%, янтарный: 60–79%, красный: <60%."
                 .to_string();
             let (diagnosis, tip) = if score >= 80.0 {
                 (
-                    format!("Интонация {score:.0}% — отличный результат! Ваш контур почти совпадает с носителем."),
-                    "Чтобы закрепить мышечную память, попробуйте повторить фразу ещё раз на 1.0x вслепую (Blind, клавиша B) и сравнить A→B (3)."
+                    format!("Интонация {score:.0}% — близкое совпадение с носителем."),
+                    "Чтобы закрепить результат, попробуйте повторить фразу на 1.0x вслепую (Blind, клавиша B) и сравнить A→B (3)."
                         .to_string(),
                 )
             } else if score >= 60.0 {
                 let diag = if monotone {
                     format!(
-                        "Интонация {score:.0}% (оранжевый): тон звучит заметно ровнее/монотоннее оригинала."
+                        "Интонация {score:.0}% (янтарный): тон звучит заметно ровнее оригинала."
                     )
                 } else {
                     format!(
-                        "Интонация {score:.0}% (оранжевый): общее направление близко, но часть подъёмов/спадов тона смещена."
+                        "Интонация {score:.0}% (янтарный): общее направление близко, но часть подъёмов и спадов тона смещена."
                     )
                 };
                 let tip = if monotone {
-                    "Совет: специально слегка преувеличьте «горки» вверх на ударных словах и спад к концу фразы. Включите петлю (L) и сравните синюю и зелёную кривые."
+                    "Совет: слегка усильте подъёмы на ударных словах и спад к концу фразы. Включите петлю (L) и сведите янтарную линию с сине-серой."
                         .to_string()
                 } else {
-                    "Совет: включите A→B сравнение (3) и посмотрите на графике, где зелёная линия расходится с синей. Проговорите проблемный участок на 0.85x."
+                    "Совет: включите A→B сравнение (3) и посмотрите на графике, где янтарная линия расходится с сине-серой. Проговорите этот участок на 0.85x."
                         .to_string()
                 };
                 (diag, tip)
             } else {
                 let diag = if monotone {
                     format!(
-                        "Интонация {score:.0}% (красный): речь звучит слишком ровно по сравнению с выразительным оригиналом."
+                        "Интонация {score:.0}% (красный): речь звучит слишком ровно по сравнению с оригиналом."
                     )
                 } else {
                     format!(
                         "Интонация {score:.0}% (красный): мелодика и логические ударения сильно отличаются от оригинала."
                     )
                 };
-                let tip = "Совет: снизьте скорость до 0.75x–0.85x, включите петлю (L) и сначала просто «пропойте» мелодику без акцента на отдельных звуках, глядя на синюю кривую."
+                let tip = "Совет: снизьте скорость до 0.75x–0.85x, включите петлю (L) и сначала повторите саму мелодику, ориентируясь на сине-серую кривую."
                     .to_string();
                 (diag, tip)
             };
@@ -115,14 +115,14 @@ fn intonation_feedback(
                 .to_string();
             let (diagnosis, tip) = if score >= 80.0 {
                 (
-                    format!("Intonation {score:.0}% — great match! Your melody closely follows the speaker."),
-                    "Lock it in by repeating once at 1.0x in Blind Mode (B) and checking A→B comparison (3)."
+                    format!("Intonation {score:.0}% — close match with the speaker."),
+                    "Lock it in by repeating once at 1.0x in Blind mode (B) and checking A→B comparison (3)."
                         .to_string(),
                 )
             } else if score >= 60.0 {
                 let diag = if monotone {
                     format!(
-                        "Intonation {score:.0}% (amber): your delivery sounds flatter/more monotone than the original."
+                        "Intonation {score:.0}% (amber): your delivery sounds flatter than the original."
                     )
                 } else {
                     format!(
@@ -130,10 +130,10 @@ fn intonation_feedback(
                     )
                 };
                 let tip = if monotone {
-                    "Tip: slightly exaggerate the rises on stressed words and the fall at the end. Loop (L) and match the green line to the blue line."
+                    "Tip: slightly exaggerate the rises on stressed words and the fall at the end. Loop (L) and align the amber curve with the slate-blue reference."
                         .to_string()
                 } else {
-                    "Tip: press 3 for A→B compare and spot where the green curve diverges from the blue curve, then drill at 0.85x."
+                    "Tip: press 3 for A→B compare and spot where the amber curve diverges from the slate-blue curve, then drill at 0.85x."
                         .to_string()
                 };
                 (diag, tip)
@@ -147,7 +147,7 @@ fn intonation_feedback(
                         "Intonation {score:.0}% (red): melody and sentence stress differ strongly from the original."
                     )
                 };
-                let tip = "Tip: slow playback to 0.75x–0.85x, enable Loop (L), and first hum/shadow the rise-and-fall contour before worrying about individual sounds."
+                let tip = "Tip: slow playback to 0.75x–0.85x, enable Loop (L), and first hum the rise-and-fall contour along the slate-blue curve."
                     .to_string();
                 (diag, tip)
             };
@@ -163,14 +163,14 @@ fn intonation_feedback(
                 .to_string();
             let (diagnosis, tip) = if score >= 80.0 {
                 (
-                    format!("Entonación {score:.0}% — ¡excelente! Tu melodía sigue muy de cerca al hablante."),
+                    format!("Entonación {score:.0}% — coincidencia muy cercana con el hablante."),
                     "Consolídalo repitiendo a 1.0x en modo Blind (B) y revisando la comparación A→B (3)."
                         .to_string(),
                 )
             } else if score >= 60.0 {
                 let diag = if monotone {
                     format!(
-                        "Entonación {score:.0}% (ámbar): tu voz suena más plana/monótona que el original."
+                        "Entonación {score:.0}% (ámbar): tu voz suena más plana que el original."
                     )
                 } else {
                     format!(
@@ -178,10 +178,10 @@ fn intonation_feedback(
                     )
                 };
                 let tip = if monotone {
-                    "Consejo: exagera ligeramente las subidas en las palabras con énfasis y la caída al final. Activa el bucle (L) y alinea la línea verde con la azul."
+                    "Consejo: exagera ligeramente las subidas en las palabras con énfasis y la caída al final. Activa el bucle (L) y alinea la línea ámbar con la azul grisácea."
                         .to_string()
                 } else {
-                    "Consejo: pulsa 3 para comparar A→B y detecta dónde se separa la línea verde de la azul. Practica ese tramo a 0.85x."
+                    "Consejo: pulsa 3 para comparar A→B y detecta dónde se separa la línea ámbar de la azul grisácea. Practica ese tramo a 0.85x."
                         .to_string()
                 };
                 (diag, tip)
@@ -195,7 +195,7 @@ fn intonation_feedback(
                         "Entonación {score:.0}% (rojo): la melodía y los énfasis difieren bastante del original."
                     )
                 };
-                let tip = "Consejo: baja la velocidad a 0.75x–0.85x, activa el bucle (L) e imita primero la curva tonal mirando la línea azul."
+                let tip = "Consejo: baja la velocidad a 0.75x–0.85x, activa el bucle (L) e imita primero la curva tonal mirando la línea azul grisácea."
                     .to_string();
                 (diag, tip)
             };
@@ -213,36 +213,38 @@ fn rhythm_feedback(score: f32, pace_ratio: f32, lang: UiLanguage) -> MetricFeedb
     let pct_diff = ((pace_ratio - 1.0).abs() * 100.0).round() as i32;
     match lang {
         UiLanguage::Ru => {
-            let what_it_is = "Совпадение акцентов, громкости слогов и пауз между словами (плюс штраф за заметное расхождение в темпе). Зелёный: ≥80%, оранжевый: 60–79%, красный: <60%."
+            let what_it_is = "Совпадение акцентов, громкости слогов и пауз между словами (плюс штраф за заметное расхождение в темпе). Зелёный: ≥80%, янтарный: 60–79%, красный: <60%."
                 .to_string();
             let (diagnosis, tip) = if score >= 80.0 {
                 (
-                    format!("Ритм {score:.0}% — отлично! Расстановка ударений и пауз естественная и синхронная."),
-                    "Держите этот темп и попробуйте перейти к более длинной фразе или режиму «Поток»."
+                    format!(
+                        "Ритм {score:.0}% — расстановка ударений и пауз синхронна с оригиналом."
+                    ),
+                    "Держите этот темп и попробуйте более длинную фразу или режим «Поток»."
                         .to_string(),
                 )
             } else if score >= 60.0 {
                 let diag = if pace_ratio > 1.20 {
                     format!(
-                        "Ритм {score:.0}% (оранжевый): балл снизился в основном из-за того, что вы говорили на {pct_diff}% медленнее оригинала (темп {pace_ratio:.2}x)."
+                        "Ритм {score:.0}% (янтарный): балл снизился в основном из-за того, что вы говорили на {pct_diff}% медленнее оригинала (темп {pace_ratio:.2}x)."
                     )
                 } else if pace_ratio < 0.82 {
                     format!(
-                        "Ритм {score:.0}% (оранжевый): вы спешили — речь на {pct_diff}% быстрее оригинала (темп {pace_ratio:.2}x), и паузы сжались."
+                        "Ритм {score:.0}% (янтарный): вы спешили — речь на {pct_diff}% быстрее оригинала (темп {pace_ratio:.2}x), и паузы сжались."
                     )
                 } else {
                     format!(
-                        "Ритм {score:.0}% (оранжевый): темп близок, но акценты на словах или паузы внутри фразы сместились."
+                        "Ритм {score:.0}% (янтарный): темп близок, но акценты на словах или паузы внутри фразы сместились."
                     )
                 };
                 let tip = if pace_ratio > 1.20 {
-                    "Совет: во время записи (R) идите ровно за красной полоской REC, не делайте лишних пауз между словами и слегка «проглатывайте» безударные артикли/предлоги."
+                    "Совет: во время записи (R) идите ровно за красной полоской Rec, не делайте лишних пауз между словами и сокращайте безударные артикли и предлоги."
                         .to_string()
                 } else if pace_ratio < 0.82 {
-                    "Совет: притормозите и ориентируйтесь на красную полоску REC — выделяйте паузы на запятых и тяните ударные гласные чуть дольше."
+                    "Совет: притормозите и ориентируйтесь на красную полоску Rec — выделяйте паузы на запятых и тяните ударные гласные чуть дольше."
                         .to_string()
                 } else {
-                    "Совет: сопоставьте оранжевую волну с синей на графике — ударные слоги должны совпадать по пикам. Прогоните фразу в петле (L) на 0.85x."
+                    "Совет: сопоставьте янтарную волну с сине-серой на графике — ударные слоги должны совпадать по пикам. Прогоните фразу в петле (L) на 0.85x."
                         .to_string()
                 };
                 (diag, tip)
@@ -260,7 +262,7 @@ fn rhythm_feedback(score: f32, pace_ratio: f32, lang: UiLanguage) -> MetricFeedb
                         "Ритм {score:.0}% (красный): распределение пауз и ударных слогов сильно отличается от оригинала."
                     )
                 };
-                let tip = "Совет: сначала прослушайте фразу на 0.85x в петле (L), отстучите ударные слова, затем запишите дубль строго под красную полоску REC."
+                let tip = "Совет: сначала прослушайте фразу на 0.85x в петле (L), отстучите ударные слова, затем запишите дубль строго под красную полоску Rec."
                     .to_string();
                 (diag, tip)
             };
@@ -276,10 +278,8 @@ fn rhythm_feedback(score: f32, pace_ratio: f32, lang: UiLanguage) -> MetricFeedb
                 .to_string();
             let (diagnosis, tip) = if score >= 80.0 {
                 (
-                    format!(
-                        "Rhythm {score:.0}% — great! Your stress timing and pauses align naturally."
-                    ),
-                    "Keep this groove and try a longer phrase or Continuous mode.".to_string(),
+                    format!("Rhythm {score:.0}% — stress timing and pauses align naturally."),
+                    "Keep this groove and try a longer phrase or Stream mode.".to_string(),
                 )
             } else if score >= 60.0 {
                 let diag = if pace_ratio > 1.20 {
@@ -296,13 +296,13 @@ fn rhythm_feedback(score: f32, pace_ratio: f32, lang: UiLanguage) -> MetricFeedb
                     )
                 };
                 let tip = if pace_ratio > 1.20 {
-                    "Tip: follow the red REC guide bar during recording, trim extra gaps between words, and reduce unstressed articles/prepositions."
+                    "Tip: follow the red Rec guide bar during recording, trim extra gaps between words, and reduce unstressed articles and prepositions."
                         .to_string()
                 } else if pace_ratio < 0.82 {
-                    "Tip: slow down to match the red REC guide bar — hold stressed vowels slightly longer and honor comma pauses."
+                    "Tip: slow down to match the red Rec guide bar — hold stressed vowels slightly longer and honor comma pauses."
                         .to_string()
                 } else {
-                    "Tip: compare orange vs blue waveform peaks — stressed syllables should line up. Loop (L) at 0.85x."
+                    "Tip: compare amber vs slate-blue waveform peaks — stressed syllables should line up. Loop (L) at 0.85x."
                         .to_string()
                 };
                 (diag, tip)
@@ -320,7 +320,7 @@ fn rhythm_feedback(score: f32, pace_ratio: f32, lang: UiLanguage) -> MetricFeedb
                         "Rhythm {score:.0}% (red): pause placement and syllable stress differ strongly from the original."
                     )
                 };
-                let tip = "Tip: listen at 0.85x on Loop (L), tap out the stressed beats, then record while tracking the red REC guide bar."
+                let tip = "Tip: listen at 0.85x on Loop (L), tap out the stressed beats, then record while tracking the red Rec guide bar."
                     .to_string();
                 (diag, tip)
             };
@@ -336,9 +336,7 @@ fn rhythm_feedback(score: f32, pace_ratio: f32, lang: UiLanguage) -> MetricFeedb
                 .to_string();
             let (diagnosis, tip) = if score >= 80.0 {
                 (
-                    format!(
-                        "Ritmo {score:.0}% — ¡genial! Tus énfasis y pausas encajan de forma natural."
-                    ),
+                    format!("Ritmo {score:.0}% — tus énfasis y pausas encajan con el original."),
                     "Mantén este ritmo y prueba una frase más larga o el modo Continuo."
                         .to_string(),
                 )
@@ -357,13 +355,13 @@ fn rhythm_feedback(score: f32, pace_ratio: f32, lang: UiLanguage) -> MetricFeedb
                     )
                 };
                 let tip = if pace_ratio > 1.20 {
-                    "Consejo: sigue la barra roja REC al grabar, reduce pausas extra entre palabras y suaviza artículos/preposiciones átonos."
+                    "Consejo: sigue la barra roja Rec al grabar, reduce pausas extra entre palabras y suaviza artículos y preposiciones átonos."
                         .to_string()
                 } else if pace_ratio < 0.82 {
-                    "Consejo: frena un poco para seguir la barra roja REC — respeta las pausas de las comas y alarga ligeramente las vocales tónicas."
+                    "Consejo: frena un poco para seguir la barra roja Rec — respeta las pausas de las comas y alarga ligeramente las vocales tónicas."
                         .to_string()
                 } else {
-                    "Consejo: compara las barras naranjas con las azules — los picos deben coincidir. Usa bucle (L) a 0.85x."
+                    "Consejo: compara las barras ámbar con las azul grisáceas — los picos deben coincidir. Usa bucle (L) a 0.85x."
                         .to_string()
                 };
                 (diag, tip)
@@ -381,7 +379,7 @@ fn rhythm_feedback(score: f32, pace_ratio: f32, lang: UiLanguage) -> MetricFeedb
                         "Ritmo {score:.0}% (rojo): la distribución de pausas y énfasis difiere bastante del original."
                     )
                 };
-                let tip = "Consejo: escucha a 0.85x en bucle (L), marca los acentos y graba siguiendo la barra roja REC."
+                let tip = "Consejo: escucha a 0.85x en bucle (L), marca los acentos y graba siguiendo la barra roja Rec."
                     .to_string();
                 (diag, tip)
             };
@@ -399,36 +397,38 @@ fn pace_feedback(pace_ratio: f32, lang: UiLanguage) -> MetricFeedback {
     let pct_diff = ((pace_ratio - 1.0).abs() * 100.0).round() as i32;
     match lang {
         UiLanguage::Ru => {
-            let what_it_is = "Отношение длительности вашей речи к длительности оригинала (тишина и щелчки по краям обрезаются). 1.00x = точное совпадение, >1.00x = медленнее, <1.00x = быстрее. Зелёный: 0.85–1.18x, оранжевый: 0.70–1.35x."
+            let what_it_is = "Отношение длительности вашей речи к длительности оригинала (тишина и щелчки по краям обрезаются). 1.00x = точное совпадение, >1.00x = медленнее, <1.00x = быстрее. Зелёный: 0.85–1.18x, янтарный: 0.70–1.35x."
                 .to_string();
             let (diagnosis, tip) = if (0.85..=1.18).contains(&pace_ratio) {
                 (
-                    format!("Темп {pace_ratio:.2}x — отлично, скорость речи практически совпадает с носителем!"),
-                    "Можно переходить к следующей фразе или тренировать произношение без опоры на текст (Blind, B)."
+                    format!("Темп {pace_ratio:.2}x — скорость речи практически совпадает с носителем."),
+                    "Можно переходить к следующей фразе или тренировать произношение без текста (Blind, B)."
                         .to_string(),
                 )
             } else if pace_ratio > 1.35 {
                 (
                     format!("Темп {pace_ratio:.2}x (красный) — вы говорили на {pct_diff}% медленнее оригинала."),
-                    "Совет: во время записи (R) следите за красной полоской REC, связывайте соседние слова без пауз. Можно начать с 0.85x и затем вернуться к 1.0x."
+                    "Совет: во время записи (R) следите за красной полоской Rec и связывайте соседние слова без пауз. Можно начать с 0.85x и затем вернуться к 1.0x."
                         .to_string(),
                 )
             } else if pace_ratio > 1.18 {
                 (
-                    format!("Темп {pace_ratio:.2}x (оранжевый) — немного медленнее оригинала (на {pct_diff}%)."),
-                    "Совет: чуть ускорьте переходы между словами и ориентируйтесь на красную полоску REC во время записи."
+                    format!("Темп {pace_ratio:.2}x (янтарный) — немного медленнее оригинала (на {pct_diff}%)."),
+                    "Совет: чуть ускорьте переходы между словами и ориентируйтесь на красную полоску Rec во время записи."
                         .to_string(),
                 )
             } else if pace_ratio < 0.70 {
                 (
                     format!("Темп {pace_ratio:.2}x (красный) — вы говорили на {pct_diff}% быстрее оригинала."),
-                    "Совет: вы явно торопитесь — чётче проговаривайте окончания, держите паузы на запятых и следите за красной полоской REC."
+                    "Совет: чётче проговаривайте окончания, держите паузы на запятых и следите за красной полоской Rec."
                         .to_string(),
                 )
             } else {
                 (
-                    format!("Темп {pace_ratio:.2}x (оранжевый) — немного быстрее оригинала (на {pct_diff}%)."),
-                    "Совет: чуть расслабьтесь и потяните ударные гласные, чтобы точнее попасть в ритм носителя."
+                    format!(
+                        "Темп {pace_ratio:.2}x (янтарный) — немного быстрее оригинала (на {pct_diff}%)."
+                    ),
+                    "Совет: чуть потяните ударные гласные, чтобы точнее попасть в ритм носителя."
                         .to_string(),
                 )
             };
@@ -440,20 +440,19 @@ fn pace_feedback(pace_ratio: f32, lang: UiLanguage) -> MetricFeedback {
             }
         }
         UiLanguage::En => {
-            let what_it_is = "Ratio of your active speaking duration to the native speaker's (edge silence & clicks are trimmed). 1.00x = exact match, >1.00x = slower, <1.00x = faster. Green: 0.85–1.18x, amber: 0.70–1.35x."
+            let what_it_is = "Ratio of your active speaking duration to the native speaker's (edge silence and clicks are trimmed). 1.00x = exact match, >1.00x = slower, <1.00x = faster. Green: 0.85–1.18x, amber: 0.70–1.35x."
                 .to_string();
             let (diagnosis, tip) = if (0.85..=1.18).contains(&pace_ratio) {
                 (
                     format!(
-                        "Pace {pace_ratio:.2}x — great! Your speaking speed closely matches the native speaker."
+                        "Pace {pace_ratio:.2}x — speaking speed closely matches the native speaker."
                     ),
-                    "Move on to the next phrase or challenge yourself with Blind Mode (B)."
-                        .to_string(),
+                    "Move on to the next phrase or try Blind mode (B).".to_string(),
                 )
             } else if pace_ratio > 1.35 {
                 (
                     format!("Pace {pace_ratio:.2}x (red) — you spoke {pct_diff}% slower than the original."),
-                    "Tip: track the red REC guide bar during recording and link adjacent words smoothly. Build up from 0.85x to 1.0x."
+                    "Tip: track the red Rec guide bar during recording and link adjacent words smoothly. Build up from 0.85x to 1.0x."
                         .to_string(),
                 )
             } else if pace_ratio > 1.18 {
@@ -461,13 +460,13 @@ fn pace_feedback(pace_ratio: f32, lang: UiLanguage) -> MetricFeedback {
                     format!(
                         "Pace {pace_ratio:.2}x (amber) — slightly slower than the original (by {pct_diff}%)."
                     ),
-                    "Tip: tighten transitions between words and follow the red REC guide bar."
+                    "Tip: tighten transitions between words and follow the red Rec guide bar."
                         .to_string(),
                 )
             } else if pace_ratio < 0.70 {
                 (
                     format!("Pace {pace_ratio:.2}x (red) — you spoke {pct_diff}% faster than the original."),
-                    "Tip: slow down, articulate word endings clearly, keep comma pauses, and pace with the red REC guide bar."
+                    "Tip: slow down, articulate word endings clearly, keep comma pauses, and pace with the red Rec guide bar."
                         .to_string(),
                 )
             } else {
@@ -491,15 +490,13 @@ fn pace_feedback(pace_ratio: f32, lang: UiLanguage) -> MetricFeedback {
                 .to_string();
             let (diagnosis, tip) = if (0.85..=1.18).contains(&pace_ratio) {
                 (
-                    format!(
-                        "Tempo {pace_ratio:.2}x — ¡muy bien! Tu velocidad coincide casi exactamente con la del hablante."
-                    ),
-                    "Pasa a la siguiente frase o ponte a prueba en modo Blind (B).".to_string(),
+                    format!("Tempo {pace_ratio:.2}x — tu velocidad coincide con la del hablante."),
+                    "Pasa a la siguiente frase o prueba el modo Blind (B).".to_string(),
                 )
             } else if pace_ratio > 1.35 {
                 (
                     format!("Tempo {pace_ratio:.2}x (rojo) — hablaste un {pct_diff}% más lento que el original."),
-                    "Consejo: sigue la barra roja REC al grabar y enlaza palabras seguidas sin pausas. Empieza a 0.85x y sube a 1.0x."
+                    "Consejo: sigue la barra roja Rec al grabar y enlaza palabras seguidas sin pausas. Empieza a 0.85x y sube a 1.0x."
                         .to_string(),
                 )
             } else if pace_ratio > 1.18 {
@@ -507,13 +504,13 @@ fn pace_feedback(pace_ratio: f32, lang: UiLanguage) -> MetricFeedback {
                     format!(
                         "Tempo {pace_ratio:.2}x (ámbar) — ligeramente más lento que el original ({pct_diff}%)."
                     ),
-                    "Consejo: acorta las transiciones entre palabras y sigue la barra roja REC."
+                    "Consejo: acorta las transiciones entre palabras y sigue la barra roja Rec."
                         .to_string(),
                 )
             } else if pace_ratio < 0.70 {
                 (
                     format!("Tempo {pace_ratio:.2}x (rojo) — hablaste un {pct_diff}% más rápido que el original."),
-                    "Consejo: baja el ritmo, pronuncia bien las terminaciones, mantén las pausas y sigue la barra roja REC."
+                    "Consejo: baja el ritmo, pronuncia bien las terminaciones, mantén las pausas y sigue la barra roja Rec."
                         .to_string(),
                 )
             } else {
@@ -560,18 +557,18 @@ mod tests {
 
         let int_ru = build_metric_feedback(MetricKind::Intonation, &take, None, UiLanguage::Ru);
         assert!(int_ru.diagnosis.contains("87%"));
-        assert!(int_ru.diagnosis.contains("отличный"));
+        assert!(int_ru.diagnosis.contains("близкое совпадение"));
 
         let rhy_ru = build_metric_feedback(MetricKind::Rhythm, &take, None, UiLanguage::Ru);
         assert!(rhy_ru.diagnosis.contains("48%"));
-        assert!(rhy_ru.tip.contains("REC"));
+        assert!(rhy_ru.tip.contains("Rec"));
 
         let pace_en = build_metric_feedback(MetricKind::Pace, &take, None, UiLanguage::En);
         assert!(pace_en.diagnosis.contains("48% slower"));
 
         let int_es = build_metric_feedback(MetricKind::Intonation, &take, None, UiLanguage::Es);
         assert!(int_es.diagnosis.contains("87%"));
-        assert!(int_es.diagnosis.contains("excelente"));
+        assert!(int_es.diagnosis.contains("coincidencia muy cercana"));
     }
 
     #[test]
@@ -600,6 +597,6 @@ mod tests {
         };
         let take = sample_take(65.0, 75.0, 1.0);
         let fb = build_metric_feedback(MetricKind::Intonation, &take, Some(&comp), UiLanguage::Ru);
-        assert!(fb.diagnosis.contains("монотон"));
+        assert!(fb.diagnosis.contains("ровнее"));
     }
 }

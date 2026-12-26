@@ -6,6 +6,11 @@ use iced::{Color, Point, Rectangle, Renderer, Size, Theme};
 use shadowing_dsp::{ComparisonReport, PitchContour, WaveformBin, WordProsody};
 
 use crate::app::Message;
+use crate::style::{
+    ACCENT, BG_DEEP, BG_RAISED, BG_SURFACE, FONT_MONO, HAIRLINE, NATIVE_VOICE, RADIUS_CARD,
+    RADIUS_CONTROL, SEMANTIC_DANGER, SEMANTIC_OK, SEMANTIC_WARN, TEXT_MUTED, TEXT_PRIMARY,
+    TEXT_SECONDARY,
+};
 
 /// Which visual layers are rendered inside the bottom acoustic comparison deck.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -19,7 +24,7 @@ pub enum DeckViewMode {
 /// Overlay drawn inside the acoustic deck while waiting to begin recording.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DeckRecordingOverlay {
-    /// Rhythmic visual count-in (`3 → 2 → 1 → speak!`) with progress `0.0..=1.0`.
+    /// Rhythmic visual count-in (`3 → 2 → 1 → speak`) with progress `0.0..=1.0`.
     CountIn { number: u8, progress: f32 },
     /// Microphone is armed and waiting for the user's voice to launch the pacing guide.
     WaitingForVoice,
@@ -52,7 +57,7 @@ impl DeckData {
     }
 }
 
-/// Interactive Canvas program drawing native & user RMS waveforms + smooth semitone melody curves.
+/// Interactive Canvas program drawing unified 2-voice waveforms and melody curves.
 #[derive(Debug)]
 pub struct ComparisonDeckCanvas<'a> {
     pub data: &'a DeckData,
@@ -116,57 +121,58 @@ impl canvas::Program<Message> for ComparisonDeckCanvas<'_> {
             let w = bounds.width;
             let h = bounds.height;
 
-            // Background panel.
-            frame.fill_rectangle(Point::ORIGIN, Size::new(w, h), Color::from_rgb8(14, 18, 26));
+            // Deep matte obsidian plot surface.
+            frame.fill_rectangle(Point::ORIGIN, Size::new(w, h), BG_DEEP);
 
             let show_bars = matches!(self.view_mode, DeckViewMode::All | DeckViewMode::Rhythm);
             let show_pitch = matches!(self.view_mode, DeckViewMode::All | DeckViewMode::Melody);
 
-            let top_pad = 26.0_f32;
+            let top_pad = 28.0_f32;
             let bottom_pad = 24.0_f32;
             let usable_h = (h - top_pad - bottom_pad).max(16.0);
             let mid_y = top_pad + usable_h * 0.5;
 
-            // Horizontal reference grid with plain-language melody labels tucked cleanly inside plot area.
+            // Hairline reference grid with muted mono labels.
             for (y, label_y, label, alpha) in [
-                (top_pad, top_pad + 3.0, self.axis_high, 0.08_f32),
-                (mid_y, mid_y - 12.0, self.axis_mid, 0.22),
+                (top_pad, top_pad + 4.0, self.axis_high, 0.06_f32),
+                (mid_y, mid_y - 12.0, self.axis_mid, 0.12),
                 (
                     top_pad + usable_h,
-                    top_pad + usable_h - 13.0,
+                    top_pad + usable_h - 14.0,
                     self.axis_low,
-                    0.08,
+                    0.06,
                 ),
             ] {
                 let line = Path::line(Point::new(0.0, y), Point::new(w, y));
                 frame.stroke(
                     &line,
                     Stroke::default()
-                        .with_color(Color::from_rgba(0.65, 0.75, 0.90, alpha))
+                        .with_color(Color::from_rgba8(237, 237, 237, alpha))
                         .with_width(1.0),
                 );
                 if show_pitch && w > 220.0 {
                     frame.fill_text(Text {
                         content: label.to_string(),
-                        position: Point::new(w - 60.0, label_y),
-                        color: Color::from_rgba8(148, 163, 184, 0.62),
+                        position: Point::new(w - 64.0, label_y),
+                        color: TEXT_MUTED,
                         size: 10.0.into(),
+                        font: FONT_MONO,
                         ..Text::default()
                     });
                 }
             }
 
-            // Waveform bars (loudness / rhythm).
+            // Unified 2-voice waveforms: Native = slate-blue, Your take = warm amber.
             if show_bars {
                 let native_alpha = if self.view_mode == DeckViewMode::Rhythm {
-                    0.52
+                    0.44
                 } else {
                     0.22
                 };
                 let user_alpha = if self.view_mode == DeckViewMode::Rhythm {
-                    0.50
+                    0.48
                 } else {
-                    0.22
+                    0.26
                 };
 
                 let native_bins = self
@@ -181,7 +187,10 @@ impl canvas::Program<Message> for ComparisonDeckCanvas<'_> {
                     w,
                     mid_y,
                     usable_h * 0.44,
-                    Color::from_rgba(0.22, 0.74, 0.97, native_alpha),
+                    Color {
+                        a: native_alpha,
+                        ..NATIVE_VOICE
+                    },
                 );
 
                 if let Some(comp) = &self.data.comparison {
@@ -205,12 +214,15 @@ impl canvas::Program<Message> for ComparisonDeckCanvas<'_> {
                         span_w,
                         mid_y,
                         usable_h * 0.39,
-                        Color::from_rgba(0.96, 0.62, 0.04, user_alpha),
+                        Color {
+                            a: user_alpha,
+                            ..ACCENT
+                        },
                     );
                 }
             }
 
-            // Smooth pitch/melody curves (bridged over short unvoiced consonant gaps <= 140 ms).
+            // Crisp pitch/melody curves matching the exact same 2 voice colors (no glow halo).
             let native_pitch = self
                 .data
                 .comparison
@@ -219,10 +231,15 @@ impl canvas::Program<Message> for ComparisonDeckCanvas<'_> {
                 .or(self.data.native_pitch.as_ref());
 
             if show_pitch {
-                let stroke_w = if self.view_mode == DeckViewMode::Melody {
-                    3.2
+                let native_stroke = if self.view_mode == DeckViewMode::Melody {
+                    2.6
                 } else {
-                    2.8
+                    2.2
+                };
+                let user_stroke = if self.view_mode == DeckViewMode::Melody {
+                    3.0
+                } else {
+                    2.6
                 };
                 if let Some(pitch) = native_pitch {
                     draw_pitch_curve(
@@ -232,8 +249,8 @@ impl canvas::Program<Message> for ComparisonDeckCanvas<'_> {
                         w,
                         top_pad,
                         usable_h,
-                        Color::from_rgb8(56, 189, 248),
-                        stroke_w,
+                        NATIVE_VOICE,
+                        native_stroke,
                     );
                 }
                 if let Some(comp) = &self.data.comparison {
@@ -257,13 +274,13 @@ impl canvas::Program<Message> for ComparisonDeckCanvas<'_> {
                         span_w,
                         top_pad,
                         usable_h,
-                        Color::from_rgb8(52, 211, 153),
-                        stroke_w,
+                        ACCENT,
+                        user_stroke,
                     );
                 }
             }
 
-            // Subtle stressed-word markers along the bottom edge so rhythm peaks map to real words.
+            // Subtle stressed-word ticks along bottom axis.
             if !self.data.word_markers.is_empty() && w > 280.0 {
                 let mut last_right_x = -100.0_f32;
                 for (ratio, word, is_stressed) in &self.data.word_markers {
@@ -274,8 +291,8 @@ impl canvas::Program<Message> for ComparisonDeckCanvas<'_> {
                     if clean.is_empty() {
                         continue;
                     }
-                    let est_w = (clean.chars().count() as f32) * 6.5 + 14.0;
-                    let x = (ratio.clamp(0.0, 1.0) * w).clamp(6.0, (w - est_w).max(6.0));
+                    let est_w = (clean.chars().count() as f32) * 6.5 + 16.0;
+                    let x = (ratio.clamp(0.0, 1.0) * w).clamp(8.0, (w - est_w).max(8.0));
                     if x < last_right_x {
                         continue;
                     }
@@ -283,30 +300,35 @@ impl canvas::Program<Message> for ComparisonDeckCanvas<'_> {
                     frame.stroke(
                         &tick,
                         Stroke::default()
-                            .with_color(Color::from_rgba8(251, 191, 36, 0.55))
-                            .with_width(1.5),
+                            .with_color(Color { a: 0.45, ..ACCENT })
+                            .with_width(1.0),
                     );
                     frame.fill_text(Text {
                         content: clean.to_string(),
                         position: Point::new(x, h - 16.0),
-                        color: Color::from_rgba8(253, 230, 138, 0.72),
+                        color: Color {
+                            a: 0.72,
+                            ..TEXT_SECONDARY
+                        },
                         size: 10.5.into(),
+                        font: FONT_MONO,
                         ..Text::default()
                     });
                     last_right_x = x + est_w;
                 }
             }
 
-            // Top legend with median F0 readouts and plain-language meaning.
+            // Top legend with monospace Hz readouts.
             let native_hz_text = native_pitch
                 .and_then(|p| p.median_hz)
                 .map_or_else(String::new, |hz| format!(" ({hz:.0} Hz)"));
             let native_legend = format!("● {}{native_hz_text}", self.native_label);
             frame.fill_text(Text {
                 content: native_legend,
-                position: Point::new(12.0, 6.0),
-                color: Color::from_rgb8(56, 189, 248),
-                size: 12.0.into(),
+                position: Point::new(12.0, 8.0),
+                color: NATIVE_VOICE,
+                size: 11.5.into(),
+                font: FONT_MONO,
                 ..Text::default()
             });
             if let Some(comp) = &self.data.comparison {
@@ -317,19 +339,21 @@ impl canvas::Program<Message> for ComparisonDeckCanvas<'_> {
                 let user_legend = format!("● {}{user_hz_text}", self.user_label);
                 frame.fill_text(Text {
                     content: user_legend,
-                    position: Point::new(182.0, 6.0),
-                    color: Color::from_rgb8(52, 211, 153),
-                    size: 12.0.into(),
+                    position: Point::new(192.0, 8.0),
+                    color: ACCENT,
+                    size: 11.5.into(),
+                    font: FONT_MONO,
                     ..Text::default()
                 });
             }
             if w > 680.0 {
-                let hint_x = (w - 340.0).max(330.0);
+                let hint_x = (w - 310.0).max(360.0);
                 frame.fill_text(Text {
                     content: self.legend_hint.to_string(),
-                    position: Point::new(hint_x, 7.0),
-                    color: Color::from_rgba8(148, 163, 184, 0.72),
+                    position: Point::new(hint_x, 8.0),
+                    color: TEXT_MUTED,
                     size: 11.0.into(),
+                    font: FONT_MONO,
                     ..Text::default()
                 });
             }
@@ -338,15 +362,16 @@ impl canvas::Program<Message> for ComparisonDeckCanvas<'_> {
             if self.data.has_native_audio() && self.data.word_markers.is_empty() && w > 420.0 {
                 frame.fill_text(Text {
                     content: self.seek_hint.to_string(),
-                    position: Point::new(w - 260.0, h - 16.0),
-                    color: Color::from_rgba8(148, 163, 184, 0.55),
-                    size: 11.0.into(),
+                    position: Point::new(w - 280.0, h - 16.0),
+                    color: TEXT_MUTED,
+                    size: 10.5.into(),
+                    font: FONT_MONO,
                     ..Text::default()
                 });
             }
         });
 
-        // Dynamic overlay layer: playhead cursor, count-in card, or voice-armed indicator.
+        // Dynamic overlay layer: crisp playhead cursor, count-in card, or voice-armed pill.
         let mut frame = Frame::new(renderer, bounds.size());
         let w = bounds.width;
         let h = bounds.height;
@@ -355,85 +380,95 @@ impl canvas::Program<Message> for ComparisonDeckCanvas<'_> {
             let start_line = Path::line(Point::new(2.0, 0.0), Point::new(2.0, h));
             frame.stroke(
                 &start_line,
-                Stroke::default()
-                    .with_color(Color::from_rgba8(245, 158, 11, 0.30))
-                    .with_width(7.0),
-            );
-            frame.stroke(
-                &start_line,
-                Stroke::default()
-                    .with_color(Color::from_rgb8(245, 158, 11))
-                    .with_width(2.5),
+                Stroke::default().with_color(ACCENT).with_width(2.0),
             );
 
             match overlay {
                 DeckRecordingOverlay::CountIn { number, progress } => {
-                    let pill_w = 270.0_f32.min((w - 24.0).max(160.0));
+                    let pill_w = 272.0_f32.min((w - 24.0).max(160.0));
                     let pill_h = 84.0_f32.min((h - 20.0).max(60.0));
                     let px = (w - pill_w) * 0.5;
                     let py = (h - pill_h) * 0.5;
-                    let pill = Path::rounded_rectangle(
+                    let card = Path::rounded_rectangle(
                         Point::new(px, py),
                         Size::new(pill_w, pill_h),
-                        12.0.into(),
+                        RADIUS_CARD.into(),
                     );
-                    frame.fill(&pill, Color::from_rgba8(15, 23, 42, 0.90));
+                    frame.fill(
+                        &card,
+                        Color {
+                            a: 0.94,
+                            ..BG_SURFACE
+                        },
+                    );
                     frame.stroke(
-                        &pill,
+                        &card,
                         Stroke::default()
-                            .with_color(Color::from_rgba8(245, 158, 11, 0.85))
-                            .with_width(1.6),
+                            .with_color(Color { a: 0.65, ..ACCENT })
+                            .with_width(1.0),
                     );
                     frame.fill_text(Text {
                         content: number.to_string(),
                         position: Point::new(px + 24.0, py + (pill_h - 40.0) * 0.5),
-                        color: Color::from_rgb8(251, 191, 36),
-                        size: 34.0.into(),
+                        color: ACCENT,
+                        size: 32.0.into(),
+                        font: FONT_MONO,
                         ..Text::default()
                     });
                     frame.fill_text(Text {
                         content: self.count_in_hint.to_string(),
-                        position: Point::new(px + 62.0, py + pill_h * 0.5 - 10.0),
-                        color: Color::from_rgb8(241, 245, 249),
+                        position: Point::new(px + 64.0, py + pill_h * 0.5 - 10.0),
+                        color: TEXT_PRIMARY,
                         size: 12.0.into(),
                         ..Text::default()
                     });
-                    let bar_x = px + 18.0;
-                    let bar_w = (pill_w - 36.0).max(40.0);
-                    let bar_y = py + pill_h - 14.0;
-                    frame.fill_rectangle(
+                    let bar_x = px + 16.0;
+                    let bar_w = (pill_w - 32.0).max(40.0);
+                    let bar_y = py + pill_h - 16.0;
+                    let track = Path::rounded_rectangle(
                         Point::new(bar_x, bar_y),
                         Size::new(bar_w, 4.0),
-                        Color::from_rgba8(148, 163, 184, 0.25),
+                        2.0.into(),
                     );
-                    frame.fill_rectangle(
-                        Point::new(bar_x, bar_y),
-                        Size::new(bar_w * progress.clamp(0.0, 1.0), 4.0),
-                        Color::from_rgb8(245, 158, 11),
-                    );
+                    frame.fill(&track, BG_RAISED);
+                    let fill_w = (bar_w * progress.clamp(0.0, 1.0)).max(0.0);
+                    if fill_w > 0.5 {
+                        let fill = Path::rounded_rectangle(
+                            Point::new(bar_x, bar_y),
+                            Size::new(fill_w, 4.0),
+                            2.0.into(),
+                        );
+                        frame.fill(&fill, ACCENT);
+                    }
                 }
                 DeckRecordingOverlay::WaitingForVoice => {
-                    let pill_w = 290.0_f32.min((w - 24.0).max(180.0));
-                    let pill_h = 46.0_f32;
+                    let pill_w = 292.0_f32.min((w - 24.0).max(180.0));
+                    let pill_h = 44.0_f32;
                     let px = (w - pill_w) * 0.5;
                     let py = (h - pill_h) * 0.5;
-                    let pill = Path::rounded_rectangle(
+                    let card = Path::rounded_rectangle(
                         Point::new(px, py),
                         Size::new(pill_w, pill_h),
-                        12.0.into(),
+                        RADIUS_CARD.into(),
                     );
-                    frame.fill(&pill, Color::from_rgba8(15, 23, 42, 0.90));
+                    frame.fill(
+                        &card,
+                        Color {
+                            a: 0.94,
+                            ..BG_SURFACE
+                        },
+                    );
                     frame.stroke(
-                        &pill,
+                        &card,
                         Stroke::default()
-                            .with_color(Color::from_rgba8(52, 211, 153, 0.78))
-                            .with_width(1.5),
+                            .with_color(Color { a: 0.65, ..ACCENT })
+                            .with_width(1.0),
                     );
                     frame.fill_text(Text {
                         content: format!("●  {}", self.waiting_voice_hint),
-                        position: Point::new(px + 18.0, py + 13.0),
-                        color: Color::from_rgb8(251, 191, 36),
-                        size: 13.5.into(),
+                        position: Point::new(px + 16.0, py + 13.0),
+                        color: TEXT_PRIMARY,
+                        size: 13.0.into(),
                         ..Text::default()
                     });
                 }
@@ -445,29 +480,27 @@ impl canvas::Program<Message> for ComparisonDeckCanvas<'_> {
                 frame.stroke(
                     &cursor_line,
                     Stroke::default()
-                        .with_color(Color::from_rgba8(239, 68, 68, 0.24))
-                        .with_width(7.0),
-                );
-                frame.stroke(
-                    &cursor_line,
-                    Stroke::default()
-                        .with_color(Color::from_rgb8(239, 68, 68))
-                        .with_width(2.5),
+                        .with_color(SEMANTIC_DANGER)
+                        .with_width(2.0),
                 );
                 let label_x = (x + 6.0).min((w - 36.0).max(4.0));
                 frame.fill_text(Text {
-                    content: "REC".to_string(),
+                    content: "Rec".to_string(),
                     position: Point::new(label_x, 8.0),
-                    color: Color::from_rgb8(248, 113, 113),
-                    size: 10.0.into(),
+                    color: SEMANTIC_DANGER,
+                    size: 10.5.into(),
+                    font: FONT_MONO,
                     ..Text::default()
                 });
             } else {
                 frame.stroke(
                     &cursor_line,
                     Stroke::default()
-                        .with_color(Color::from_rgb8(248, 113, 113))
-                        .with_width(2.0),
+                        .with_color(Color {
+                            a: 0.85,
+                            ..TEXT_PRIMARY
+                        })
+                        .with_width(1.5),
                 );
             }
         }
@@ -506,7 +539,7 @@ fn draw_waveform_bars(
         let h = (amp * half_height * 2.0).max(2.0);
         frame.fill_rectangle(
             Point::new(x, mid_y - h * 0.5),
-            Size::new(bar_w * 0.84, h),
+            Size::new(bar_w * 0.82, h),
             color,
         );
     }
@@ -540,7 +573,6 @@ fn smooth_display_pitch(raw: &[Option<f32>], max_gap_frames: usize) -> Vec<Optio
         }
     }
 
-    // Smooth each contiguous voiced run with [0.1, 0.2, 0.4, 0.2, 0.1] kernel.
     let mut smoothed = bridged.clone();
     let weights = [0.1_f32, 0.2, 0.4, 0.2, 0.1];
     for idx in 0..n {
@@ -588,19 +620,16 @@ fn draw_pitch_curve(
 
     let map_point = |idx: usize, st: f32| -> Point {
         let x = x_offset + (idx as f32 / (n - 1) as f32) * width;
-        // Map [-8, +8] semitones to [bottom, top] for clear everyday intonation readability.
         let norm = ((st.clamp(-8.0, 8.0) + 8.0) / 16.0).clamp(0.0, 1.0);
         let y = pad_y + (1.0 - norm) * usable_h;
         Point::new(x, y)
     };
 
-    let glow_color = Color { a: 0.18, ..color };
     let mut run: Vec<Point> = Vec::new();
     for (i, opt_st) in display.iter().enumerate() {
         if let Some(st) = opt_st {
             run.push(map_point(i, *st));
         } else if run.len() >= 2 {
-            stroke_polyline(frame, &run, glow_color, stroke_width * 2.3);
             stroke_polyline(frame, &run, color, stroke_width);
             run.clear();
         } else {
@@ -608,7 +637,6 @@ fn draw_pitch_curve(
         }
     }
     if run.len() >= 2 {
-        stroke_polyline(frame, &run, glow_color, stroke_width * 2.3);
         stroke_polyline(frame, &run, color, stroke_width);
     }
 }
@@ -634,7 +662,7 @@ pub enum MicWaveMode {
     Active,
 }
 
-/// Compact scrolling live microphone waveform inspired by voice-coaching UIs.
+/// Compact scrolling live microphone waveform inside a quiet obsidian well.
 #[derive(Debug)]
 pub struct LiveMicWaveCanvas<'a> {
     pub samples: &'a VecDeque<f32>,
@@ -659,13 +687,15 @@ impl canvas::Program<Message> for LiveMicWaveCanvas<'_> {
         let mid_y = h * 0.5;
 
         let border_color = match self.mode {
-            MicWaveMode::Active => Color::from_rgba8(239, 68, 68, 0.50),
-            MicWaveMode::WaitingForVoice => Color::from_rgba8(52, 211, 153, 0.45),
-            MicWaveMode::CountIn => Color::from_rgba8(245, 158, 11, 0.45),
-            MicWaveMode::Idle => Color::from_rgba8(51, 65, 85, 0.65),
+            MicWaveMode::Active => Color {
+                a: 0.55,
+                ..SEMANTIC_DANGER
+            },
+            MicWaveMode::WaitingForVoice | MicWaveMode::CountIn => Color { a: 0.50, ..ACCENT },
+            MicWaveMode::Idle => HAIRLINE,
         };
-        let bg = Path::rounded_rectangle(Point::ORIGIN, Size::new(w, h), 6.0.into());
-        frame.fill(&bg, Color::from_rgb8(17, 22, 32));
+        let bg = Path::rounded_rectangle(Point::ORIGIN, Size::new(w, h), RADIUS_CONTROL.into());
+        frame.fill(&bg, BG_DEEP);
         frame.stroke(
             &bg,
             Stroke::default().with_color(border_color).with_width(1.0),
@@ -675,8 +705,8 @@ impl canvas::Program<Message> for LiveMicWaveCanvas<'_> {
         let pad_x = 8.0_f32;
         let inner_w = (w - pad_x * 2.0).max(16.0);
         let step = inner_w / bar_count as f32;
-        let bar_w = (step * 0.58).clamp(2.0, 5.0);
-        let max_h = (h - 6.0).max(4.0);
+        let bar_w = (step * 0.56).clamp(2.0, 4.0);
+        let max_h = (h - 8.0).max(4.0);
 
         for (i, &raw) in self.samples.iter().enumerate() {
             let amp = if raw.is_finite() {
@@ -686,33 +716,34 @@ impl canvas::Program<Message> for LiveMicWaveCanvas<'_> {
             };
             let (bar_h, color) = match self.mode {
                 MicWaveMode::Idle => {
-                    let h_val = (2.5 + amp * max_h).min(max_h);
-                    (h_val, Color::from_rgba8(100, 116, 139, 0.45))
+                    let h_val = (2.0 + amp * max_h).min(max_h);
+                    (
+                        h_val,
+                        Color {
+                            a: 0.35,
+                            ..TEXT_MUTED
+                        },
+                    )
                 }
-                MicWaveMode::CountIn => {
-                    let wave = ((self.phase * std::f32::consts::TAU * 2.0) - i as f32 * 0.25)
-                        .sin()
-                        .abs();
-                    let h_val = 3.0 + wave * (max_h * 0.52);
-                    (h_val, Color::from_rgba8(251, 191, 36, 0.72))
-                }
+                // Calm static amber baseline ticks during count-in (no fake pulsing wave).
+                MicWaveMode::CountIn => (3.0, Color { a: 0.45, ..ACCENT }),
                 MicWaveMode::WaitingForVoice => {
                     let h_val = (3.0 + amp * max_h).min(max_h);
                     let col = if amp >= 0.14 {
-                        Color::from_rgb8(52, 211, 153)
+                        SEMANTIC_OK
                     } else {
-                        Color::from_rgba8(251, 191, 36, 0.65)
+                        Color { a: 0.55, ..ACCENT }
                     };
                     (h_val, col)
                 }
                 MicWaveMode::Active => {
                     let h_val = (3.0 + amp * max_h).min(max_h);
                     let col = if amp > 0.85 {
-                        Color::from_rgb8(248, 113, 113)
+                        SEMANTIC_DANGER
                     } else if amp < 0.08 {
-                        Color::from_rgba8(245, 158, 11, 0.65)
+                        SEMANTIC_WARN
                     } else {
-                        Color::from_rgb8(52, 211, 153)
+                        SEMANTIC_OK
                     };
                     (h_val, col)
                 }
@@ -726,11 +757,12 @@ impl canvas::Program<Message> for LiveMicWaveCanvas<'_> {
             frame.fill(&bar, color);
         }
 
+        let _ = self.phase;
         vec![frame.into_geometry()]
     }
 }
 
-/// Sleek horizontal mastery bar showing practiced and >=80% mastered phrase ratios.
+/// Sleek horizontal 4px mastery bar showing practiced and >=80% mastered phrase ratios.
 #[derive(Debug, Clone, Copy)]
 pub struct MasteryBarCanvas {
     pub practiced_ratio: f32,
@@ -755,7 +787,7 @@ impl canvas::Program<Message> for MasteryBarCanvas {
         let radius = (h * 0.5).into();
 
         let track = Path::rounded_rectangle(Point::ORIGIN, Size::new(w, h), radius);
-        frame.fill(&track, Color::from_rgb8(30, 38, 54));
+        frame.fill(&track, BG_RAISED);
 
         let practiced = if self.practiced_ratio.is_finite() {
             self.practiced_ratio.clamp(0.0, 1.0)
@@ -765,7 +797,13 @@ impl canvas::Program<Message> for MasteryBarCanvas {
         if practiced > 0.0 {
             let pw = (w * practiced).max(h);
             let p_path = Path::rounded_rectangle(Point::ORIGIN, Size::new(pw.min(w), h), radius);
-            frame.fill(&p_path, Color::from_rgba8(56, 189, 248, 0.55));
+            frame.fill(
+                &p_path,
+                Color {
+                    a: 0.55,
+                    ..NATIVE_VOICE
+                },
+            );
         }
 
         let mastered = if self.mastered_ratio.is_finite() {
@@ -779,7 +817,7 @@ impl canvas::Program<Message> for MasteryBarCanvas {
             let col = if self.celebrating {
                 Color::from_rgb8(110, 231, 183)
             } else {
-                Color::from_rgb8(52, 211, 153)
+                SEMANTIC_OK
             };
             frame.fill(&m_path, col);
         }

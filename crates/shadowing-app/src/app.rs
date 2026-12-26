@@ -36,7 +36,11 @@ use crate::canvas_deck::{DeckData, DeckRecordingOverlay, DeckViewMode};
 use crate::coaching::MetricKind;
 use crate::demo::create_demo_media;
 use crate::jobs::{ImportedMedia, import_local_job, import_youtube_job};
-use crate::style::{panel_style, pill_style, tab_button};
+use crate::style::{
+    ACCENT, BG_DEEP, BG_PAGE, FONT_MEDIUM, FONT_MONO, HAIRLINE, RADIUS_CARD, SEMANTIC_DANGER,
+    TEXT_PRIMARY, TEXT_SECONDARY, hairline_divider, keycap, status_dot, studio_theme,
+    subtle_btn_style, tab_button,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActiveJobKind {
@@ -304,7 +308,7 @@ impl ShadowingApp {
             Err(err) => {
                 db_is_persistent = false;
                 db_warning = Some(format!(
-                    "SQLite error ({err}) — running in temporary memory mode; changes will not be saved!"
+                    "SQLite error ({err}) — running in temporary memory mode; changes will not be saved"
                 ));
                 Database::open_in_memory().unwrap_or_else(|e| {
                     tracing::error!("Failed to open in-memory SQLite database: {e}");
@@ -454,7 +458,7 @@ impl ShadowingApp {
     }
 
     pub fn theme(&self) -> Theme {
-        Theme::Dark
+        studio_theme()
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
@@ -1430,38 +1434,71 @@ impl ShadowingApp {
     pub fn view(&self) -> Element<'_, Message> {
         let s = self.ui_lang.strings();
 
-        let busy_badge: Option<Element<'_, Message>> =
-            (self.busy || self.downloading_model.is_some()).then(|| {
-                container(text(s.lbl_working).size(12))
-                    .padding([4, 9])
-                    .style(pill_style(Color::from_rgb8(146, 64, 14)))
-                    .into()
-            });
-
-        let mut left_header = row![text("Shadowing").size(22)]
-            .spacing(10)
-            .align_y(Alignment::Center);
-        if let Some(badge) = busy_badge {
-            left_header = left_header.push(badge);
+        let mut left_header = row![
+            text("Shadowing")
+                .size(16)
+                .font(FONT_MEDIUM)
+                .color(TEXT_PRIMARY)
+        ]
+        .spacing(12)
+        .align_y(Alignment::Center);
+        if self.busy || self.downloading_model.is_some() {
+            left_header = left_header.push(
+                row![
+                    status_dot(ACCENT),
+                    text(s.lbl_working).size(12).color(TEXT_SECONDARY),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            );
         }
+
+        let nav_rail = container(
+            row![
+                tab_button(s.tab_library, Tab::Library, self.active_tab),
+                tab_button(s.tab_studio, Tab::Studio, self.active_tab),
+                tab_button(s.tab_models, Tab::Models, self.active_tab),
+            ]
+            .spacing(4)
+            .align_y(Alignment::Center),
+        )
+        .padding(4)
+        .style(|_theme| container::Style {
+            background: Some(BG_DEEP.into()),
+            border: iced::Border {
+                radius: RADIUS_CARD.into(),
+                width: 1.0,
+                color: HAIRLINE,
+            },
+            ..container::Style::default()
+        });
 
         let header = container(
             row![
                 left_header,
                 space::horizontal(),
-                tab_button(s.tab_library, Tab::Library, self.active_tab),
-                tab_button(s.tab_studio, Tab::Studio, self.active_tab),
-                tab_button(s.tab_models, Tab::Models, self.active_tab),
+                nav_rail,
                 space::horizontal(),
-                button(text(self.ui_lang.code().to_uppercase()).size(13))
-                    .on_press(Message::ToggleLanguage)
-                    .padding([6, 12]),
+                button(
+                    text(self.ui_lang.code().to_uppercase())
+                        .size(12)
+                        .font(FONT_MONO),
+                )
+                .on_press(Message::ToggleLanguage)
+                .padding([4, 8])
+                .style(subtle_btn_style),
             ]
-            .spacing(10)
+            .spacing(12)
             .align_y(Alignment::Center),
         )
-        .padding([10, 16])
-        .style(panel_style(Color::from_rgb8(24, 28, 38)));
+        .height(Length::Fixed(52.0))
+        .padding([0, 20])
+        .width(Length::Fill)
+        .center_y(Length::Fixed(52.0))
+        .style(|_theme| container::Style {
+            background: Some(BG_PAGE.into()),
+            ..container::Style::default()
+        });
 
         let body = match self.active_tab {
             Tab::Library => self.view_library(),
@@ -1469,41 +1506,76 @@ impl ShadowingApp {
             Tab::Models => self.view_models(),
         };
 
-        let footer = container(
+        let footer_inner: Element<'_, Message> = if self.status_line.is_empty() {
+            let hk_pair = |keys: &'static str, action: &'static str| -> Element<'_, Message> {
+                row![keycap(keys), text(action).size(12).color(TEXT_SECONDARY)]
+                    .spacing(6)
+                    .align_y(Alignment::Center)
+                    .into()
+            };
             row![
-                text(if self.status_line.is_empty() {
-                    s.hotkeys_hint
-                } else {
-                    self.status_line.as_str()
-                })
-                .size(12),
+                hk_pair("Space", s.hk_play),
+                hk_pair("R", s.hk_record),
+                hk_pair("←/→", s.hk_phrases),
+                hk_pair("L", s.hk_loop),
+                hk_pair("B", s.hk_blind),
+                hk_pair("/", s.hk_search),
+                hk_pair("1-3", s.hk_listen),
                 space::horizontal(),
             ]
-            .align_y(Alignment::Center),
-        )
-        .padding([6, 16])
-        .style(panel_style(Color::from_rgb8(20, 24, 32)));
-
-        if let Some(warning) = &self.db_warning {
-            let banner = container(text(warning).size(13))
-                .width(Length::Fill)
-                .padding([8, 16])
-                .style(panel_style(Color::from_rgb8(127, 29, 29)));
-            column![
-                header,
-                banner,
-                container(body).height(Length::Fill).padding(14),
-                footer
-            ]
+            .spacing(16)
+            .align_y(Alignment::Center)
             .into()
         } else {
-            column![
-                header,
-                container(body).height(Length::Fill).padding(14),
-                footer
+            row![
+                status_dot(ACCENT),
+                text(self.status_line.as_str())
+                    .size(12)
+                    .color(TEXT_SECONDARY),
+                space::horizontal(),
             ]
+            .spacing(8)
+            .align_y(Alignment::Center)
             .into()
+        };
+
+        let footer = container(footer_inner)
+            .height(Length::Fixed(36.0))
+            .padding([0, 20])
+            .width(Length::Fill)
+            .center_y(Length::Fixed(36.0))
+            .style(|_theme| container::Style {
+                background: Some(BG_PAGE.into()),
+                ..container::Style::default()
+            });
+
+        let mut root = column![header, hairline_divider()];
+        if let Some(warning) = &self.db_warning {
+            let banner = container(
+                row![
+                    status_dot(SEMANTIC_DANGER),
+                    text(warning).size(12).color(TEXT_PRIMARY),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            )
+            .width(Length::Fill)
+            .padding([8, 20])
+            .style(|_theme| container::Style {
+                background: Some(Color::from_rgba8(229, 72, 77, 0.14).into()),
+                ..container::Style::default()
+            });
+            root = root.push(banner).push(hairline_divider());
         }
+        root.push(
+            container(body)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .padding(16),
+        )
+        .push(hairline_divider())
+        .push(footer)
+        .into()
     }
 
     fn refresh_library(&mut self) {

@@ -1,14 +1,16 @@
 use std::sync::atomic::Ordering;
 
 use iced::widget::{button, column, container, image, row, scrollable, text, text_input};
-use iced::{Alignment, Border, Color, ContentFit, Element, Length};
+use iced::{Alignment, Border, ContentFit, Element, Length};
 use shadowing_core::SourceType;
 use shadowing_media::YoutubeQuality;
 
 use crate::app::{ActiveJobKind, Message, ShadowingApp};
 use crate::style::{
-    danger_btn_style, format_human_duration, ghost_btn_style, loading_bar, panel_style,
-    primary_btn_style, selectable_btn, step_progress_card,
+    BG_DEEP, BG_SURFACE, FONT_MEDIUM, FONT_MONO, HAIRLINE, RADIUS_CONTROL, TEXT_MUTED,
+    TEXT_PRIMARY, TEXT_SECONDARY, card_style, format_human_duration, ghost_btn_style, loading_bar,
+    primary_btn_style, selectable_btn, step_progress_card, subtle_danger_btn_style,
+    text_input_style,
 };
 
 impl ShadowingApp {
@@ -19,22 +21,24 @@ impl ShadowingApp {
             text_input(s.youtube_placeholder, &self.youtube_url)
                 .on_input(Message::YoutubeUrlChanged)
                 .on_submit(Message::ImportYoutubeClicked)
-                .padding(10)
+                .padding([8, 12])
+                .size(13)
+                .style(text_input_style)
                 .width(Length::Fill),
-            button(text(s.btn_import_youtube))
+            button(text(s.btn_import_youtube).size(13).font(FONT_MEDIUM))
                 .on_press_maybe((!self.busy).then_some(Message::ImportYoutubeClicked))
-                .padding([10, 14])
+                .padding([8, 16])
                 .style(primary_btn_style),
-            button(text(s.btn_open_local))
+            button(text(s.btn_open_local).size(13))
                 .on_press_maybe((!self.busy).then_some(Message::ImportLocalClicked))
-                .padding([10, 14])
+                .padding([8, 12])
                 .style(ghost_btn_style),
-            button(text(s.btn_create_demo))
+            button(text(s.btn_create_demo).size(13))
                 .on_press(Message::CreateDemoClicked)
-                .padding([10, 14])
+                .padding([8, 12])
                 .style(ghost_btn_style),
         ]
-        .spacing(10)
+        .spacing(8)
         .align_y(Alignment::Center);
 
         let quality_buttons = YoutubeQuality::ALL.iter().map(|&q| {
@@ -45,17 +49,15 @@ impl ShadowingApp {
             selectable_btn(label, self.yt_quality == q, Message::SetYoutubeQuality(q))
         });
         let quality_row = row![
-            text(s.lbl_yt_quality)
-                .size(12)
-                .color(Color::from_rgb8(148, 163, 184)),
-            row(quality_buttons).spacing(6),
+            text(s.lbl_yt_quality).size(12).color(TEXT_MUTED),
+            row(quality_buttons).spacing(4),
         ]
-        .spacing(10)
+        .spacing(8)
         .align_y(Alignment::Center);
 
         let list_content: Element<'_, Message> = if self.media_items.is_empty() {
-            container(text(s.empty_library).size(15))
-                .padding(24)
+            container(text(s.empty_library).size(14).color(TEXT_SECONDARY))
+                .padding(32)
                 .center_x(Length::Fill)
                 .into()
         } else {
@@ -74,53 +76,49 @@ impl ShadowingApp {
                         container(
                             image(handle.clone())
                                 .width(112)
-                                .height(63)
+                                .height(64)
                                 .content_fit(ContentFit::Cover),
                         )
                         .width(112)
-                        .height(63)
+                        .height(64)
                         .style(|_theme| container::Style {
-                            background: Some(Color::from_rgb8(12, 16, 24).into()),
+                            background: Some(BG_DEEP.into()),
                             border: Border {
-                                radius: 6.0.into(),
+                                radius: RADIUS_CONTROL.into(),
                                 width: 1.0,
-                                color: Color::from_rgb8(51, 65, 85),
+                                color: HAIRLINE,
                             },
                             ..container::Style::default()
                         })
                         .into()
                     } else if !item.has_video {
-                        container(
-                            text("♪ Audio")
-                                .size(12)
-                                .color(Color::from_rgb8(125, 211, 252)),
-                        )
-                        .width(112)
-                        .height(63)
-                        .center_x(Length::Fill)
-                        .center_y(Length::Fill)
-                        .style(|_theme| container::Style {
-                            background: Some(Color::from_rgb8(17, 29, 44).into()),
-                            border: Border {
-                                radius: 6.0.into(),
-                                width: 1.0,
-                                color: Color::from_rgb8(40, 74, 102),
-                            },
-                            ..container::Style::default()
-                        })
-                        .into()
-                    } else {
-                        container(text("▶").size(18).color(Color::from_rgb8(100, 116, 139)))
+                        container(text(s.lbl_audio_only_badge).size(11).color(TEXT_MUTED))
                             .width(112)
-                            .height(63)
+                            .height(64)
                             .center_x(Length::Fill)
                             .center_y(Length::Fill)
                             .style(|_theme| container::Style {
-                                background: Some(Color::from_rgb8(15, 20, 30).into()),
+                                background: Some(BG_DEEP.into()),
                                 border: Border {
-                                    radius: 6.0.into(),
+                                    radius: RADIUS_CONTROL.into(),
                                     width: 1.0,
-                                    color: Color::from_rgb8(45, 55, 72),
+                                    color: HAIRLINE,
+                                },
+                                ..container::Style::default()
+                            })
+                            .into()
+                    } else {
+                        container(text("VID").size(11).font(FONT_MONO).color(TEXT_MUTED))
+                            .width(112)
+                            .height(64)
+                            .center_x(Length::Fill)
+                            .center_y(Length::Fill)
+                            .style(|_theme| container::Style {
+                                background: Some(BG_DEEP.into()),
+                                border: Border {
+                                    radius: RADIUS_CONTROL.into(),
+                                    width: 1.0,
+                                    color: HAIRLINE,
                                 },
                                 ..container::Style::default()
                             })
@@ -131,17 +129,21 @@ impl ShadowingApp {
                     row![
                         preview,
                         column![
-                            text(&item.title).size(16),
+                            text(&item.title)
+                                .size(15)
+                                .font(FONT_MEDIUM)
+                                .color(TEXT_PRIMARY),
                             text(format!(
-                                "{badge}  •  {dur}  •  {seg_count} {}  •  {}",
+                                "{badge} · {dur} · {seg_count} {} · {}",
                                 s.lbl_phrases, item.language
                             ))
                             .size(12)
-                            .color(Color::from_rgb8(148, 163, 184)),
+                            .font(FONT_MONO)
+                            .color(TEXT_MUTED),
                         ]
-                        .spacing(5)
+                        .spacing(4)
                         .width(Length::Fill),
-                        button(text(s.btn_open_studio).size(13))
+                        button(text(s.btn_open_studio).size(13).font(FONT_MEDIUM))
                             .on_press(Message::OpenMedia(media_id_open))
                             .padding([8, 12])
                             .style(primary_btn_style),
@@ -152,17 +154,17 @@ impl ShadowingApp {
                         button(text(s.btn_delete).size(13))
                             .on_press(Message::DeleteMedia(media_id_del))
                             .padding([8, 12])
-                            .style(danger_btn_style),
+                            .style(subtle_danger_btn_style),
                     ]
                     .spacing(12)
                     .align_y(Alignment::Center),
                 )
-                .padding(10)
-                .style(panel_style(Color::from_rgb8(28, 33, 45)))
+                .padding(12)
+                .style(card_style(BG_SURFACE))
                 .into()
             });
 
-            scrollable(column(cards).spacing(10))
+            scrollable(column(cards).spacing(8))
                 .height(Length::Fill)
                 .into()
         };
@@ -189,14 +191,14 @@ impl ShadowingApp {
                             self.status_line.as_str()
                         })
                         .size(13)
-                        .color(Color::from_rgb8(251, 191, 36)),
-                        loading_bar(self.spinner_phase, Color::from_rgb8(245, 158, 11)),
+                        .color(TEXT_SECONDARY),
+                        loading_bar(self.spinner_phase, crate::style::ACCENT),
                     ]
-                    .spacing(6),
+                    .spacing(8),
                 )
-                .padding([10, 14])
+                .padding([12, 16])
                 .width(Length::Fill)
-                .style(panel_style(Color::from_rgb8(28, 33, 45)))
+                .style(card_style(BG_SURFACE))
                 .into(),
             };
             content = content.push(stepper);
